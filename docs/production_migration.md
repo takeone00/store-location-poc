@@ -8,12 +8,12 @@ PoC는 공공데이터(지금은 합성 데이터)로 **방법론과 파이프�
 | 구분 | PoC (경기, 현재) | 실전 (전국) | 바꿀 곳 |
 |---|---|---|---|
 | 지역 | `region: gyeonggi` | `region: nationwide` | `config/sources.yaml` |
-| 학습 정답 | 행정동 카드매출(S2) → 끌림 모델로 나눈 점포 추정매출 | 자사 점포 × 월 매출 | `StoreSalesAdapter._load()` |
-| 학습 단위 | 동네별 장보기 금액 + 끌림 모델로 나눔 (`models/train.py`) | 점포 직접 학습 (`models/store_direct.py`) + 끌림 모델로 잠식 | 학습 정답의 `unit_type`으로 자동 분기 |
+| 학습 정답 | 행정동 카드매출(S2) → 흡인력 모델로 나눈 점포 추정매출 | 자사 점포 × 월 매출 | `StoreSalesAdapter._load()` |
+| 학습 단위 | 동네별 장보기 금액 + 흡인력 모델로 나눔 (`models/train.py`) | 점포 직접 학습 (`models/store_direct.py`) + 흡인력 모델로 잠식 | 학습 정답의 `unit_type`으로 자동 분기 |
 | 소비 요인 | 경기 카드 소비 | 카드사 구매 데이터 | `CardVendorAdapter._load()` |
 | 인구 요인 | SGIS | SGIS + 통신사 유동인구 | `TelcoFootfallAdapter._load()` |
 | 상권 정의 | 반경 / 근사 도달권 / 그린 다각형 | 멤버십 실측 상권 | `MembershipTradeAreaAdapter._load()` |
-| 끌림 모델 거리 민감도 보정 | 행정동 매출 합계 | 실측 고객 거리 분포 (`lambda_from_membership`) | 멤버십 데이터 연결 유무로 분기 |
+| 흡인력 모델 거리 민감도 보정 | 행정동 매출 합계 | 실측 고객 거리 분포 (`lambda_from_membership`) | 멤버십 데이터 연결 유무로 분기 |
 | 검증 | 시군 단위 공간 교차검증 | 공간 교차검증 + **신규점 과거 시점 재현 검증** | 새 스크립트 필요 |
 
 ## 2. 지금 검증된 것

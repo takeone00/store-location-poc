@@ -67,12 +67,12 @@ def key_metrics(r: dict) -> list[tuple[str, str]]:
     s, t, b = r["sales_m"], r["txn_d"], r["basket"]
     d = r.get("sales_d") or {k: v / 28 for k, v in s.items()}
     rows = [
-        ("예상 매출(월, 중간값)", f"{eok(s['p50'])}  [보수적 {eok(s['p10'])} ~ 낙관적 {eok(s['p90'])}]"),
+        ("예상 매출(월, 기준값)", f"{eok(s['p50'])}  [보수 {eok(s['p10'])} ~ 낙관 {eok(s['p90'])}]"),
         ("예상 일매출 (영업일 28일)", f"{fmt_num(d['p50'] / 1e4)}만원  [{fmt_num(d['p10'] / 1e4)} ~ {fmt_num(d['p90'] / 1e4)}만원]"),
         ("예상 매출(연)", f"{eok(r['sales_y']['p50'])}"),
         ("예상 객수(일)", f"{fmt_num(t['p50'])}명  [{fmt_num(t['p10'])} ~ {fmt_num(t['p90'])}]"),
         ("객단가", f"{fmt_num(b['p50'])}원  [{fmt_num(b['p10'])} ~ {fmt_num(b['p90'])}]"),
-        ("유사 점포 비교 / 거리·면적 흡인력 모델", f"{eok(r['analog']['p50'])} / {eok(r['huff']['new_sales'])}"),
+        ("유사점 비교 / 상권 흡인력 모델", f"{eok(r['analog']['p50'])} / {eok(r['huff']['new_sales'])}"),
         ("추세", f"{r['trend']['badge']['badge']} {' · '.join(r['trend']['badge'].get('flags', []))}"),
     ]
     if r.get("cannibal_m"):
@@ -143,7 +143,7 @@ def excel_report(r: dict, site: dict) -> bytes:
         summ["competitors"][["name", "brand", "category", "floor_area_m2", "차수", "거리(km)", "lat", "lon"]].to_excel(
             xw, sheet_name="경쟁점", index=False)
         r["analog"]["table"][["store_id", "category", "brand", "floor_area_m2", "similarity", "label", "adj_sales"]] \
-            .to_excel(xw, sheet_name="유사점포", index=False)
+            .to_excel(xw, sheet_name="유사점", index=False)
         r["trend"]["table"].to_excel(xw, sheet_name="추세", index=False)
         pd.DataFrame([site]).to_excel(xw, sheet_name="설정", index=False)
     return buf.getvalue()

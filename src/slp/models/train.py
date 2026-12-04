@@ -158,7 +158,7 @@ def main() -> None:
     meta = {
         "trained_at": datetime.now().isoformat(), "region": st.region, "data_mode": st.data_mode,
         "label_period": [label_months[0], label_months[-1]], "feature_as_of": as_of,
-        "label": "끌림 모델로 나눈 값을 행정동 실제 카드매출에 맞춰 다시 나눈 점포 추정매출 (월평균)",
+        "label": "흡인력 모델로 나눈 값을 행정동 실제 카드매출에 맞춰 다시 나눈 점포 추정매출 (월평균)",
         "training_scope": f"{st.region_info['name']} {', '.join(TRAIN_CATS)} {len(df)}개 점포",
         "features": feats, "qhat": qhat, "target_offset": "huff_alpha * log_area", "huff": {"lambda": params.lam, "alpha": params.alpha, **huff_info},
         "cv": {"method": "GroupKFold(5) by 시군", "all": cv, "raw_quantile_coverage": raw_cov["coverage_p10_p90"],
@@ -181,20 +181,20 @@ def write_report(meta: dict) -> None:
         f"- 학습 정답: {meta['label']}", f"- 정답 기간: {meta['label_period'][0]} ~ {meta['label_period'][1]}",
         f"- 입력 요인 기준월 (미래 정보가 섞이지 않게 정답 기간 직전 달): {meta['feature_as_of']}",
         f"- 학습 범위: {meta['training_scope']}",
-        "- 일매출·하루 손님 수: 월 값 ÷ 영업일 28일 (30일 − 정기휴무 2일)", "",
-        "## 거리·면적 끌림 모델 보정 (Huff)", "",
+        "- 일매출·일 객수: 월 값 ÷ 영업일 28일 (30일 − 정기휴무 2일)", "",
+        "## 상권 흡인력 모델 보정 (Huff)", "",
         f"- 거리 민감도 (λ) = {meta['huff']['lambda']:.3f}, 면적 민감도 (α) = {meta['huff']['alpha']:.3f}",
         f"- 행정동 매출과의 차이 (log 매출 평균제곱오차): {meta['huff']['init_loss']:.4f} → {meta['huff']['loss']:.4f}"
         f" (행정동 {meta['huff']['n_dongs']}개)", "",
         "## AI 예측 모델 검증 (시군 단위 공간 교차검증, 무작위 분할은 쓰지 않음)", "",
-        "| 구분 | 점포 수 | 평균 오차율 (WAPE) | 점포별 평균 오차율 (MAPE) | 보수적~낙관적 안에 든 비율 |",
+        "| 구분 | 점포 수 | 평균 오차율 (WAPE) | 점포별 평균 오차율 (MAPE) | 보수~낙관 안에 든 비율 |",
         "|---|---|---|---|---|",
         f"| 전체 | {cv['all']['n']:,} | {pct(cv['all']['WAPE'])} | {pct(cv['all']['MAPE'])} | "
         f"{pct(cv['all']['coverage_p10_p90'])} (보정 전 {pct(cv['raw_quantile_coverage'])}) |",
     ]
     for c, m in cv["by_category"].items():
         lines.append(f"| {c} | {m['n']:,} | {pct(m['WAPE'])} | {pct(m['MAPE'])} | {pct(m['coverage_p10_p90'])} |")
-    lines += ["", "- 보수적(하위 10%)~낙관적(상위 10%) 구간은 검증용 예측의 오차를 기준으로, 실제값이 10번 중 8번 "
+    lines += ["", "- 보수(하위 10%)~낙관(상위 10%) 구간은 검증용 예측의 오차를 기준으로, 실제값이 10번 중 8번 "
               "들어가도록 넓혔다 (CQR).",
               "- 평균 오차율 = 전체 오차 합 ÷ 전체 실제 매출 합. 점포별 평균 오차율 = 점포마다 오차율을 구해 평균한 값."]
     if meta.get("truth_eval"):
@@ -204,7 +204,7 @@ def write_report(meta: dict) -> None:
                   f"- 데이터를 만들 때 쓴 참값: 거리 민감도 {te['true_lambda_alpha']['lam']}, "
                   f"면적 민감도 {te['true_lambda_alpha']['alpha']}",
                   f"- 점포 추정매출 vs 정답 매출: 평균 오차율 {pct(te['pseudo_label_vs_truth']['WAPE'])}",
-                  f"- 교차검증 중간값 예측 vs 정답 매출: 평균 오차율 {pct(te['cv_p50_vs_truth']['WAPE'])}"]
+                  f"- 교차검증 기준값 예측 vs 정답 매출: 평균 오차율 {pct(te['cv_p50_vs_truth']['WAPE'])}"]
     (ROOT / "docs" / "model_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
