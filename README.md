@@ -1,3 +1,14 @@
+---
+title: 출점·상권분석 효과측정 POC
+emoji: 🗺️
+colorFrom: green
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: 지도 기반 출점 매출 예측과 개폐점 효과측정 (합성 데이터)
+---
+
 # 슈퍼 맵기반 출점 및 상권분석 효과측정 POC (경기도)
 
 지도에서 후보지를 찍으면 **예상 매출·객수·객단가(P10/P50/P90), 1/2/3차 상권 요약, 경쟁점, 자사점 잠식, 상권 추세**가 나오고,

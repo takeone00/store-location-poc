@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import uuid
 from datetime import datetime
 from functools import lru_cache
@@ -378,7 +379,9 @@ app.mount("/", StaticFiles(directory=WEB), name="web")
 def main() -> None:
     import uvicorn
     engine()
-    uvicorn.run(app, host="127.0.0.1", port=8600, log_level="info")
+    # 로컬 기본값은 127.0.0.1:8600, 컨테이너(HF Spaces 등)에서는 SLP_HOST=0.0.0.0, PORT=7860
+    uvicorn.run(app, host=os.environ.get("SLP_HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8600")),
+                log_level="info")
 
 
 if __name__ == "__main__":
