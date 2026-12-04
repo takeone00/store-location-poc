@@ -19,7 +19,8 @@ COPY --chown=user . .
 RUN uv sync --frozen --no-dev \
     && uv run --no-dev slp-generate \
     && uv run --no-dev slp-build \
-    && uv run --no-dev slp-train \n    && uv run --no-dev slp-precompute-effects
+    && uv run --no-dev slp-train
+# 효과측정 미리 계산본은 precomputed/effect_cache.json으로 저장소에 들어 있다 (빌드 시간 절약)
 
 EXPOSE 7860
 CMD ["uv", "run", "--no-dev", "--no-sync", "slp-api"]

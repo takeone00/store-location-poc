@@ -30,7 +30,7 @@ uv sync                          # Python 3.11~3.12, 패키지 설치
 uv run slp-generate              # 합성 데이터 → data/raw/synthetic/gyeonggi/   (~15초)
 uv run slp-build                 # 정제·육각 격자 연결·안분 → data/processed/slp.duckdb (~5초)
 uv run slp-train                 # 흡인력 모델 보정 + AI 예측 모델 학습·검증 → data/processed/models, docs/model_report.md (~30초)
-uv run slp-precompute-effects    # 효과측정 69건을 기본 설정으로 미리 계산 → 화면에서 바로 나옴 (~1.5분, 생략 가능)
+uv run slp-precompute-effects    # 효과측정 69건 미리 계산 (~1.5분, 생략 가능. precomputed/에 같은 결과가 이미 들어 있음)
 uv run slp-api                   # 지도 화면 → http://127.0.0.1:8600
 uv run streamlit run src/slp/app/streamlit_app.py   # 같은 기능의 Streamlit 판 → http://localhost:8501
 uv run pytest                    # 22개 테스트
@@ -38,7 +38,7 @@ uv run pytest                    # 22개 테스트
 
 Windows 콘솔에서 한글이 깨지면 `PYTHONUTF8=1`을 설정한다. 지적편집도는 `.env`에 `VWORLD_KEY`(국토부 브이월드 키)가 있을 때만 나온다 (`.env.example` 참고).
 
-**배포.** `Dockerfile`이 이미지를 만들 때 데이터 생성·적재·학습·효과측정 미리 계산까지 끝낸다. `render.yaml`로 Render 무료 웹 서비스에 올라가 있고, `main`에 push하면 자동으로 다시 배포된다.
+**배포.** `Dockerfile`이 이미지를 만들 때 데이터 생성·적재·학습까지 끝낸다. 효과측정 미리 계산본은 `precomputed/effect_cache.json`으로 저장소에 들어 있다(합성 데이터는 시드가 고정이라 결과가 같다. 데이터가 바뀌면 서버가 이 파일을 쓰지 않는다). `render.yaml`로 Render 무료 웹 서비스에 올라가 있고, `main`에 push하면 자동으로 다시 배포된다.
 
 ## 화면
 

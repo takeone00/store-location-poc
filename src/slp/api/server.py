@@ -371,6 +371,9 @@ class EffectReq(BaseModel):
 
 
 EFFECT_CACHE = PROCESSED_DIR / "effect_cache.json"
+# 저장소에 함께 올린 미리 계산본. 합성 데이터는 시드가 고정이라 어느 PC에서 만들어도 같다.
+# 배포 빌드(무료 서버)에서 효과측정 69건을 다시 계산하면 20분 넘게 걸려서 이 파일을 쓴다.
+EFFECT_CACHE_SHIPPED = ROOT / "precomputed" / "effect_cache.json"
 
 
 def _effect_key(q: EffectReq) -> str:
@@ -380,7 +383,17 @@ def _effect_key(q: EffectReq) -> str:
 @lru_cache(maxsize=1)
 def _effect_cache() -> dict:
     """slp-precompute-effects가 만든 기본 설정 결과. 느린 서버(무료 호스팅)에서 바로 응답하려고 쓴다."""
-    return json.loads(EFFECT_CACHE.read_text(encoding="utf-8")) if EFFECT_CACHE.exists() else {}
+    ctx, _ = engine()
+    for path in (EFFECT_CACHE, EFFECT_CACHE_SHIPPED):
+        if path.exists():
+            c = json.loads(path.read_text(encoding="utf-8"))
+            if c.get("_data") == _data_sig(ctx):          # 지금 데이터로 만든 결과일 때만 쓴다
+                return c["results"]
+    return {}
+
+
+def _data_sig(ctx) -> dict:
+    return {k: ctx.meta.get(k) for k in ("data_mode", "period_start", "period_end")} | {"n_events": len(events())}
 
 
 @app.post("/api/effect")
@@ -444,7 +457,8 @@ def precompute_effects() -> None:
                 out[_effect_key(q)] = compute_effect(q)
             except HTTPException:
                 continue
-    EFFECT_CACHE.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    EFFECT_CACHE.write_text(json.dumps({"_data": _data_sig(engine()[0]), "results": out}, ensure_ascii=False),
+                            encoding="utf-8")
     print(f"effect cache: {len(out)} results -> {EFFECT_CACHE}")
 
 
