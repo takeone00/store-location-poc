@@ -168,6 +168,40 @@ def _trend_bytes(metric: str, month: str) -> bytes:
     return json.dumps(clean(dict(zip(df["unit_id"], df["v"]))), separators=(",", ":")).encode()
 
 
+RANGE_MODES = {"yoy": "전년 같은 기간 대비", "prev": "바로 앞 같은 길이 기간 대비", "rel": "경기도 평균보다 더 성장한 정도"}
+
+
+@app.get("/api/layers/trend_range")
+def trend_range(start: str, end: str, mode: str = "yoy"):
+    """시작월~종료월 동네별 카드매출 합계를 비교 기간과 견준 증감률. rel은 경기도 전체 증감률을 뺀 값(%p)."""
+    if mode not in RANGE_MODES:
+        raise HTTPException(400, "unknown mode")
+    months = engine()[0].months
+    if start not in months or end not in months or start > end:
+        raise HTTPException(400, f"기간은 {months[0]} ~ {months[-1]} 사이에서 시작월 ≤ 종료월로 골라 주세요")
+    i0, i1 = months.index(start), months.index(end)
+    lag = i1 - i0 + 1 if mode == "prev" else 12
+    if i0 - lag < 0:
+        first = months[lag] if lag < len(months) else months[-1]
+        raise HTTPException(400, f"비교할 앞 기간 데이터가 없어요. 시작월을 {first} 이후로 골라 주세요")
+    return cached_json(_range_bytes(i0, i1, lag, mode))
+
+
+@lru_cache(maxsize=256)
+def _range_bytes(i0: int, i1: int, lag: int, mode: str) -> bytes:
+    w = engine()[0].dong_sales
+    cur = w.iloc[:, i0:i1 + 1].sum(axis=1)
+    base = w.iloc[:, i0 - lag:i1 + 1 - lag].sum(axis=1)
+    g = (cur / base.replace(0, np.nan) - 1).replace([np.inf, -np.inf], np.nan)
+    market = float(cur.sum() / base.sum() - 1)
+    if mode == "rel":
+        g = g - market
+    cols = w.columns
+    out = {"v": dict(zip(g.index, g.astype(float))), "market": market,
+           "period": [cols[i0], cols[i1]], "base": [cols[i0 - lag], cols[i1 - lag]], "label": RANGE_MODES[mode]}
+    return json.dumps(clean(out), ensure_ascii=False, separators=(",", ":")).encode()
+
+
 @app.get("/api/layers/stores")
 def stores_layer():
     return cached_json(_stores_bytes())
@@ -434,7 +468,20 @@ def compute_effect(q: EffectReq) -> dict:
 def info():
     return jresp({"quality": json.loads((PROCESSED_DIR / "quality_report.json").read_text(encoding="utf-8")),
                   "model_report": (ROOT / "docs" / "model_report.md").read_text(encoding="utf-8"),
-                  "adapters": get_settings().adapters})
+                  "adapters": get_settings().adapters, "model": _model_brief()})
+
+
+def _model_brief() -> dict:
+    """데이터·모델 탭 설명용 숫자 (학습 메타에서)."""
+    from slp.models.huff import DEFAULT_REACH_KM
+    from slp.models.predict import ANALOG_FEATS
+    m = engine()[1].meta
+    return {"label_period": m["label_period"], "feature_as_of": m["feature_as_of"],
+            "training_scope": m["training_scope"], "n_features": len(m["features"]),
+            "n_stores": m["cv"]["all"]["n"], "wape": m["cv"]["all"]["WAPE"],
+            "coverage": m["cv"]["all"]["coverage_p10_p90"],
+            "by_category": {k: v["WAPE"] for k, v in m["cv"].get("by_category", {}).items()},
+            "huff": m["huff"], "reach_km": DEFAULT_REACH_KM, "n_analog_feats": len(ANALOG_FEATS)}
 
 
 @app.get("/")

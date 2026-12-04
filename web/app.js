@@ -4,22 +4,36 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const UP = '#b3261e', DOWN = '#1f5fa8', INK = '#2b2622', MUTED = '#655c58', ACTION = '#0f7d45', FAINT = '#a29c99';
 const FMT_NAME = { 'SSM': 'SSM (기업형 슈퍼)', '슈퍼': '슈퍼 (개인 슈퍼)', '식자재마트': '식자재마트 (개인 중형)', '대형마트': '대형마트', '편의점': '편의점' };
 const fmtName = c => FMT_NAME[c] || c;
-const CAT_COLOR = { '대형마트': INK, 'SSM': DOWN, '식자재마트': ACTION, '슈퍼': '#8a6f5c', '편의점': FAINT };
+/* 지도 점 색: 종류마다 색상(hue)이 겹치지 않게 */
+const PT = { big: '#e8590c', ssm: '#1971c2', food: '#9c36b5', own: '#2b8a3e', apt: '#f2b705', super: '#6b4226', cvs: '#9aa0a6', analog: '#d6336c' };
+const CAT_COLOR = { '대형마트': PT.big, 'SSM': PT.ssm, '식자재마트': PT.food, '슈퍼': PT.super, '편의점': PT.cvs };
+const TREND_MODES = { yoy: '전년 같은 기간 대비 증감률', prev: '바로 앞 같은 길이 기간 대비 증감률', rel: '경기도 평균보다 더 성장한 정도 (전년 대비, %p)' };
+function quickRange(q) {
+  const ms = S.meta.months, end = ms[ms.length - 1];
+  const n = q === 'ytd' ? Number(end.slice(5, 7)) : Number(q);
+  S.tend = end; S.tstart = ms[Math.max(0, ms.length - n)]; S.tquick = String(q); syncTrendInputs(true);
+}
+function syncTrendInputs(keepQuick) {
+  if (!S.tstart) return;
+  if (!keepQuick) S.tquick = null;
+  $('#in-tstart').value = S.tstart; $('#in-tend').value = S.tend;
+  $$('.quick .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === S.tquick)));
+}
 const LAYERS = [
   { id: 'consume', label: '동네별 카드매출' },
   { id: 'trend', label: '동네별 매출 증감' },
   { id: 'h3', label: '세대 밀집도' },
-  { id: 'stores', label: '경쟁점 (대형마트·SSM·식자재)', on: true, swatch: DOWN },
-  { id: 'own', label: '자사점', on: true, swatch: ACTION },
-  { id: 'apt', label: '아파트 단지 (상권 안)', swatch: '#6d8f5a' },
-  { id: 'small', label: '슈퍼·편의점 (상권 안)', swatch: '#8a6f5c' },
-  { id: 'analog', label: '유사점 10곳', on: true, swatch: ACTION },
+  { id: 'stores', label: '경쟁점', on: true, keys: [['대형마트', PT.big], ['SSM', PT.ssm], ['식자재마트', PT.food]] },
+  { id: 'own', label: '자사점', on: true, swatch: PT.own, shape: 'own' },
+  { id: 'apt', label: '아파트 단지 (상권 안)', swatch: PT.apt },
+  { id: 'small', label: '작은 가게 (상권 안)', keys: [['슈퍼', PT.super], ['편의점', PT.cvs]] },
+  { id: 'analog', label: '유사점 10곳', on: true, swatch: PT.analog, shape: 'num' },
 ];
 
 const S = {
   meta: null, cat: 'SSM', area: 1200, brand: '', mode: 'radius', iso: 'car', radii: [1, 2, 3], polygon: null,
-  site: null, tool: 'pick', layers: new Set(LAYERS.filter(l => l.on).map(l => l.id)), tmetric: 'l3m_yoy',
-  tmonth: null, result: null, cadastral: false, draft: [], measure: [], radiusCenter: null, seq: 0,
+  site: null, tool: 'pick', layers: new Set(LAYERS.filter(l => l.on).map(l => l.id)), tmetric: 'yoy',
+  tstart: null, tend: null, trend: null, result: null, cadastral: false, draft: [], measure: [], radiusCenter: null, seq: 0,
 };
 let map, dongsGJ = null, markers = [];
 
@@ -78,11 +92,12 @@ async function init() {
   $('#data-period').textContent = `데이터 ${m.period[0]} ~ ${m.period[1]}`;
   $('#in-cat').innerHTML = Object.keys(m.formats).map(c => `<option value="${c}">${fmtName(c)}</option>`).join('');
   $('#in-brand').innerHTML += m.brands.map(b => `<option>${esc(b)}</option>`).join('');
-  $('#in-tmetric').innerHTML = ['mom', 'l3m_vs_p3m', 'yoy', 'l3m_yoy', 'rel_yoy'].map(k => `<option value="${k}">${esc(m.metric_labels[k])}</option>`).join('');
+  $('#in-tmetric').innerHTML = Object.entries(TREND_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('#in-tmetric').value = S.tmetric;
-  const tm = $('#in-tmonth'); tm.max = m.months.length - 13; tm.value = tm.max; S.tmonth = m.months[m.months.length - 1];
-  const tt = $('#in-tmonth-txt'); tt.min = m.months[12]; tt.max = m.months[m.months.length - 1]; tt.value = S.tmonth;
-  $('#layers').innerHTML = LAYERS.map(l => `<label class="check"><input type="checkbox" value="${l.id}" ${S.layers.has(l.id) ? 'checked' : ''}><span>${l.label}</span>${l.swatch ? `<i class="swatch" style="background:${l.swatch}"></i>` : ''}</label>`).join('');
+  for (const id of ['#in-tstart', '#in-tend']) { $(id).min = m.months[0]; $(id).max = m.months[m.months.length - 1]; }
+  quickRange(3);
+  const sw = (c, shape) => shape === 'num' ? `<i class="swatch swatch--num" style="background:${c}">1</i>` : `<i class="swatch${shape === 'own' ? ' swatch--own' : ''}" style="background:${c}"></i>`;
+  $('#layers').innerHTML = LAYERS.map(l => `<div class="layer"><label class="check"><input type="checkbox" value="${l.id}" ${S.layers.has(l.id) ? 'checked' : ''}><span>${l.label}</span>${l.swatch ? sw(l.swatch, l.shape) : ''}</label>${l.keys ? `<div class="layer__keys">${l.keys.map(([n, c]) => `<span>${sw(c)}${esc(n)}</span>`).join('')}</div>` : ''}</div>`).join('');
   readURL();
   syncControls();
   bindControls();
@@ -125,9 +140,7 @@ function syncControls() {
     ? `그린 다각형을 1차 상권으로 쓰는 중이에요 (${num(areaKm2(S.polygon), 2)}㎢). 2차·3차는 바깥 1km·2km예요.`
     : '지도 툴바의 면적 도구로 상권을 그리세요. 점을 찍고 첫 점을 다시 누르거나 두 번 누르면 닫혀요.';
   $('#trend-ctl').hidden = !S.layers.has('trend');
-  $('#o-tmonth').textContent = S.tmonth;
-  $('#in-tmonth-txt').value = S.tmonth;
-  $('#in-tmonth').value = S.meta.months.indexOf(S.tmonth) - 12;
+  syncTrendInputs(true);
 }
 
 function effRadii() { return S.mode === 'iso' ? (S.iso === 'car' ? [1, 2, 3] : [0.3, 0.5, 0.7]) : S.radii; }
@@ -162,22 +175,27 @@ function bindControls() {
     syncControls(); applyLayers();
   });
   $('#in-tmetric').addEventListener('change', e => { S.tmetric = e.target.value; loadTrend(); });
-  $('#in-tmonth').addEventListener('input', e => { S.tmonth = S.meta.months[12 + Number(e.target.value)]; $('#in-tmonth-txt').value = S.tmonth; });
-  $('#in-tmonth-txt').addEventListener('change', e => {
-    const v = e.target.value, i = S.meta.months.indexOf(v);
-    if (i < 12) { toast(`기준월은 ${S.meta.months[12]} ~ ${S.meta.months[S.meta.months.length - 1]} 사이로 넣어 주세요`); e.target.value = S.tmonth; return; }
-    S.tmonth = v; $('#in-tmonth').value = i - 12; loadTrend();
+  for (const [id, k] of [['#in-tstart', 'tstart'], ['#in-tend', 'tend']]) $(id).addEventListener('change', e => {
+    const v = e.target.value;
+    if (!S.meta.months.includes(v)) { toast(`${S.meta.months[0]} ~ ${S.meta.months[S.meta.months.length - 1]} 사이 달을 골라 주세요`); e.target.value = S[k]; return; }
+    S[k] = v;
+    if (S.tstart > S.tend) { if (k === 'tstart') S.tend = v; else S.tstart = v; }
+    syncTrendInputs(); loadTrend();
   });
+  $$('.quick .chip').forEach(b => b.addEventListener('click', () => { quickRange(b.dataset.q); loadTrend(); }));
   // 받기·저장 메뉴: 메뉴 밖을 누르면 닫는다
   document.addEventListener('pointerdown', e => {
     const sh = $('#sheet');
     S.swallowClick = false;
     if (!sh.hidden && !sh.contains(e.target) && !e.target.closest('[data-act="download"], [data-act="save"]')) { closeSheet(); S.swallowClick = true; }
   });
-  $('#in-tmonth').addEventListener('change', () => loadTrend());
   $$('.toolbar [data-tool]').forEach(b => b.addEventListener('click', () => setTool(S.tool === b.dataset.tool && b.dataset.tool !== 'pick' ? 'pick' : b.dataset.tool)));
   $$('.toolbar [data-act]').forEach(b => b.addEventListener('click', () => action(b.dataset.act, b)));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { setTool('pick'); closeSheet(); } });
+  $('#result').addEventListener('click', e => {
+    const c = e.target.closest('.coord'); if (!c) return;
+    navigator.clipboard?.writeText(c.dataset.copy).then(() => toast(`좌표 ${c.dataset.copy}를 복사했어요`), () => toast(c.dataset.copy));
+  });
 }
 
 /* ── 지도 ─────────────────────────────────────────────── */
@@ -198,16 +216,16 @@ function initMap() {
     map.addSource('stores', { type: 'geojson', data: '/api/layers/stores' });
     map.addLayer({ id: 'consume', type: 'fill', source: 'dongs', layout: { visibility: 'none' }, paint: { 'fill-color': ['get', 'cc'], 'fill-opacity': 0.55, 'fill-outline-color': 'rgba(43,38,34,.25)' } });
     map.addLayer({ id: 'trend', type: 'fill', source: 'dongs', layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['get', 'tc'], '#d9d3d0'], 'fill-opacity': 0.7, 'fill-outline-color': 'rgba(43,38,34,.25)' } });
-    map.addLayer({ id: 'h3', type: 'fill', source: 'h3', layout: { visibility: 'none' }, paint: { 'fill-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#f1ece4', 0.5, '#8fb39a', 1, '#0f5c35'], 'fill-opacity': 0.55 } });
+    map.addLayer({ id: 'h3', type: 'fill', source: 'h3', layout: { visibility: 'none' }, paint: { 'fill-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#eef1f4', 0.5, '#8a97a8', 1, '#2f3b4c'], 'fill-opacity': 0.55 } });
     map.addLayer({ id: 'site-fill', type: 'fill', source: 'site', filter: ['==', ['get', 'tier'], 1], paint: { 'fill-color': INK, 'fill-opacity': 0.05 } });
     map.addLayer({ id: 'site-line', type: 'line', source: 'site', filter: ['<', ['get', 'tier'], 3], paint: { 'line-color': ['match', ['get', 'tier'], 1, INK, MUTED], 'line-width': ['match', ['get', 'tier'], 1, 2.5, 1.6] } });
     map.addLayer({ id: 'site-line3', type: 'line', source: 'site', filter: ['==', ['get', 'tier'], 3], paint: { 'line-color': FAINT, 'line-width': 1.4, 'line-dasharray': [3, 2] } });
-    map.addLayer({ id: 'small', type: 'circle', source: 'small', layout: { visibility: 'none' }, paint: { 'circle-radius': 3, 'circle-color': ['match', ['get', 'category'], '편의점', FAINT, '#8a6f5c'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8 } });
-    map.addLayer({ id: 'apt', type: 'circle', source: 'apt', layout: { visibility: 'none' }, paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'households'], 200, 3, 2500, 9], 'circle-color': '#6d8f5a', 'circle-opacity': 0.55, 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8 } });
+    map.addLayer({ id: 'small', type: 'circle', source: 'small', layout: { visibility: 'none' }, paint: { 'circle-radius': 3.5, 'circle-color': ['match', ['get', 'category'], '편의점', PT.cvs, PT.super], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'apt', type: 'circle', source: 'apt', layout: { visibility: 'none' }, paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'households'], 200, 3, 2500, 9], 'circle-color': PT.apt, 'circle-opacity': 0.75, 'circle-stroke-color': '#7a5c00', 'circle-stroke-width': 1 } });
     map.addLayer({ id: 'stores', type: 'circle', source: 'stores', paint: {
-      'circle-radius': ['match', ['get', 'category'], '대형마트', 7, 'SSM', 5, 4],
-      'circle-color': ['match', ['get', 'category'], '대형마트', INK, 'SSM', DOWN, ACTION], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.2 } });
-    map.addLayer({ id: 'own', type: 'circle', source: 'stores', filter: ['==', ['get', 'brand'], '__none__'], paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': ACTION, 'circle-stroke-width': 3 } });
+      'circle-radius': ['match', ['get', 'category'], '대형마트', 7.5, 'SSM', 5.5, 5],
+      'circle-color': ['match', ['get', 'category'], '대형마트', PT.big, 'SSM', PT.ssm, PT.food], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+    map.addLayer({ id: 'own', type: 'circle', source: 'stores', filter: ['==', ['get', 'brand'], '__none__'], paint: { 'circle-radius': 8, 'circle-color': PT.own, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
     map.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', paint: { 'fill-color': ACTION, 'fill-opacity': 0.08 } });
     map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', paint: { 'line-color': ACTION, 'line-width': 2, 'line-dasharray': [2, 1.5] } });
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 4.5, 'circle-color': '#fff', 'circle-stroke-color': ACTION, 'circle-stroke-width': 2 } });
@@ -227,7 +245,7 @@ function bindMapEvents() {
       const p = e.features[0].properties; map.getCanvas().style.cursor = 'pointer';
       let html;
       if (id === 'consume') html = `<b>${esc(p.name)}</b><br>카드매출 월평균 ${eok(p.sales)}`;
-      else if (id === 'trend') html = `<b>${esc(p.name)}</b><br>${S.tmetric === 'rel_yoy' ? relWords(p.tv) : `${esc(S.meta.metric_labels[S.tmetric])} ${isNum(p.tv) ? pctTxt(p.tv) : '데이터 부족'}`}`;
+      else if (id === 'trend') html = `<b>${esc(p.name)}</b><br>${S.tmetric === 'rel' ? relWords(p.tv) : `${esc(TREND_MODES[S.tmetric])} ${isNum(p.tv) ? pctTxt(p.tv) : '데이터 부족'}`}${S.trend ? `<br><span class="muted">${S.trend.period.join('~')} vs ${S.trend.base.join('~')}</span>` : ''}`;
       else if (id === 'apt') html = `<b>${esc(p.name)}</b><br>${num(p.households)}세대 · ${esc(p.status)} ${p.year}`;
       else html = `<b>${esc(p.name)}</b><br>${esc(fmtName(p.category))}${p.area ? ` · ${num(p.area)}㎡` : ''}`;
       popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
@@ -317,7 +335,11 @@ async function ensureDongs() {
 }
 async function loadTrend() {
   await ensureDongs();
-  const tv = await api(`/api/layers/trend?metric=${S.tmetric}&month=${S.tmonth}`);
+  let r;
+  try { r = await api(`/api/layers/trend_range?start=${S.tstart}&end=${S.tend}&mode=${S.tmetric}`); }
+  catch (err) { toast(err.message); return; }
+  S.trend = r; const tv = r.v;
+  $('#trend-base').textContent = `${r.period[0]} ~ ${r.period[1]} 카드매출 합계를 ${r.base[0]} ~ ${r.base[1]}와 비교해요. 같은 기간 경기도 전체는 ${pctTxt(r.market)}.`;
   const vals = Object.values(tv).filter(isNum).map(Math.abs).sort((a, b) => a - b);
   const lim = vals.length ? vals[Math.floor(0.95 * (vals.length - 1))] || 0.05 : 0.05;
   const mix = (a, b, t) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const [x, y] = [p(a), p(b)]; return `rgb(${x.map((c, i) => Math.round(c + (y[i] - c) * t)).join(',')})`; };
@@ -346,8 +368,8 @@ function legend() {
   const el = $('#legend');
   if (S.layers.has('trend') && S.trendLim) {
     el.hidden = false;
-    const rel = S.tmetric === 'rel_yoy', f = rel ? ppTxt : pctTxt;
-    el.innerHTML = `${esc(S.meta.metric_labels[S.tmetric])} · ${S.tmonth}<div class="legend__bar" style="background:linear-gradient(90deg,${DOWN},#f2eeec,${UP})"></div><div class="legend__ticks"><span>${f(-S.trendLim, 0)}</span><span>0</span><span>${f(S.trendLim, 0)}</span></div>`
+    const rel = S.tmetric === 'rel', f = rel ? ppTxt : pctTxt;
+    el.innerHTML = `${esc(TREND_MODES[S.tmetric])}<br><span class="muted">${S.tstart} ~ ${S.tend}</span><div class="legend__bar" style="background:linear-gradient(90deg,${DOWN},#f2eeec,${UP})"></div><div class="legend__ticks"><span>${f(-S.trendLim, 0)}</span><span>0</span><span>${f(S.trendLim, 0)}</span></div>`
       + (rel ? '<p class="rel-note">빨강: 경기도 평균보다 더 많이 성장한 동네<br>파랑: 경기도 평균보다 덜 성장했거나 줄어든 동네<br>전년 같은 달 대비 증감률에서 경기도 전체 증감률을 뺀 값이에요.</p>' : '');
   } else if (S.layers.has('consume') && S.consumeBins) {
     el.hidden = false;
@@ -436,7 +458,10 @@ function renderResult(r) {
   el.innerHTML = `
     <div class="r-head">
       <h1 class="r-title">${esc(r.address)}</h1>
-      <p class="r-sub"><span>용도지역 <b>${esc(r.zoning)}</b></span><span>${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}</span><span>상권 ${areaDesc}</span>
+      <button type="button" class="coord" data-copy="${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}" title="눌러서 좌표 복사">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        <span class="coord__k">위도</span><b>${s.lat.toFixed(5)}</b><span class="coord__k">경도</span><b>${s.lon.toFixed(5)}</b><span class="coord__copy">복사</span></button>
+      <p class="r-sub"><span>용도지역 <b>${esc(r.zoning)}</b></span><span>상권 ${areaDesc}</span>
         <a class="link" href="https://map.kakao.com/link/roadview/${s.lat},${s.lon}" target="_blank" rel="noopener">카카오 로드뷰</a>
         <a class="link" href="https://map.naver.com/p?c=${s.lon},${s.lat},17,0,0,0,dh" target="_blank" rel="noopener">네이버 지도</a></p>
       <div class="r-badges">${badgeHtml(r.badge)}</div>
@@ -775,13 +800,81 @@ function md(text) {
   flushT(); if (list) out.push('</ul>');
   return out.join('');
 }
+function methodsExplainer(m) {
+  const lam = m.huff.lambda, al = m.huff.alpha, f1 = (x, d = 1) => x.toFixed(d);
+  const distX = 2 ** lam, areaX = 2 ** al;
+  // 흡인력 예시: 칸의 장보기 1억원, X=1,000㎡·1km, Y=2,000㎡·2km
+  const ax = 1, ay = (2 ** al) / (2 ** lam), px = ax / (ax + ay), py = ay / (ax + ay);
+  // 유사점 예시: 유사점 1,000㎡ 월 5억 → 후보 1,200㎡
+  const adj = 5 * (1.2 ** al);
+  const reach = Object.entries(m.reach_km).map(([k, v]) => `${fmtName(k)} ${v}km`).join(' · ');
+  const step = (n, t, b) => `<li><span class="ex-step__n">${n}</span><div><b>${t}</b><p>${b}</p></div></li>`;
+  return `
+  <section class="ex">
+    <h2 class="ex__h">예상 매출은 세 가지 방법으로 계산해요</h2>
+    <p class="ex__lead">화면의 <b>예상 매출 기준값</b>은 <b>AI 예측 모델</b> 값이에요. <b>유사점 비교</b>와 <b>상권 흡인력 모델</b>은 같은 자리를 다른 방식으로 계산해 AI 값이 상식에 맞는지 확인하는 용도예요. 세 값이 비슷하면 믿을 만하고, 크게 다르면 원인을 살펴봐야 해요.</p>
+    <div class="ex__grid">
+      <article class="ex-card">
+        <p class="ex-card__tag">방법 1 · 화면 기준값</p>
+        <h3>AI 예측 모델</h3>
+        <p class="ex-card__one">경기도 마트·슈퍼 <b>${num(m.n_stores)}곳</b>의 매출과 주변 조건을 보고 “이런 자리면 매출이 이 정도”라는 규칙을 스스로 배운 모델이에요.</p>
+        <ol class="ex-step">
+          ${step(1, '후보지 주변을 숫자로 바꿔요', `1·2·3차 상권마다 세대수, 인구, 직장인 수, 장보기 수요, 아파트 가격, 1인 가구·고령 비율, 3년 세대 증가, 새 아파트 입주, 경쟁점 수와 면적 등 <b>${m.n_features}개 요인</b>을 계산해요.`)}
+          ${step(2, '배운 규칙에 넣어요', `“세대수가 8천 넘나? 경쟁 SSM이 2곳 이하인가?” 같은 질문 나무 수백 개의 답을 더해 매출을 내요. 배울 때는 <b>${m.feature_as_of}</b> 상권 조건으로 <b>${m.label_period.join(' ~ ')}</b> 매출을 맞히게 해서, 미래 정보가 섞이지 않게 했어요.`)}
+          ${step(3, '범위로 보여 줘요', '기준값은 가장 그럴듯한 값이에요. <b>보수</b>는 10번 중 9번은 이보다 많을 값, <b>낙관</b>은 10번 중 9번은 이보다 적을 값이에요.')}
+        </ol>
+        <dl class="ex-num"><div><dt>평균 오차율</dt><dd>${f1(m.wape * 100)}%</dd></div><div><dt>실제가 보수~낙관 사이에 든 비율</dt><dd>${f1(m.coverage * 100, 0)}%</dd></div></dl>
+        <p class="ex-card__note">시험 방법: 시군 하나를 통째로 빼고 나머지로 배운 뒤 빠진 시군 점포를 맞혀 봤어요. 처음 보는 지역에서도 맞는지 보려는 방식이에요. 어떤 요인이 매출을 올리고 내렸는지는 결과 화면의 <b>영향 요인</b> 탭에 나와요.</p>
+        <p class="ex-card__warn">조심할 점: 학습한 점포와 많이 다른 자리(아주 큰 신도시 한복판, 외곽 농촌)는 오차가 커요.</p>
+      </article>
+
+      <article class="ex-card">
+        <p class="ex-card__tag">방법 2 · 확인용</p>
+        <h3>유사점 비교</h3>
+        <p class="ex-card__one">점포개발팀이 하던 방식 그대로예요. 상권 조건이 가장 비슷한 <b>같은 업태 점포 10곳</b>의 매출을 가져와 평균해요.</p>
+        <ol class="ex-step">
+          ${step(1, '조건이 비슷한 점포를 찾아요', `면적, 1·2·3차 세대수, 장보기 수요, 아파트 가격 등 ${m.n_analog_feats}개 조건의 차이가 가장 작은 같은 업태 점포 10곳을 골라요. 지도에 분홍 번호(1~10)로 나와요.`)}
+          ${step(2, '면적 차이를 맞춰요', `유사점 매출 × (후보 면적 ÷ 유사점 면적)<sup>${f1(al, 2)}</sup><br>예: 1,000㎡ 유사점이 월 5억이면, 1,200㎡ 후보는 5억 × 1.2<sup>${f1(al, 2)}</sup> = <b>${f1(adj, 2)}억</b>`)}
+          ${step(3, '더 비슷한 점포에 무게를 더 줘요', '10곳을 그냥 평균하지 않고, 조건이 더 비슷한 점포일수록 크게 반영해 평균해요.')}
+        </ol>
+        <p class="ex-card__note">좋은 점: 어느 점포와 비교했는지 이름과 매출을 바로 확인할 수 있어 품의 근거로 쓰기 쉬워요 (결과 화면 <b>유사점</b> 탭).</p>
+        <p class="ex-card__warn">조심할 점: 비슷한 점포가 적은 지역은 덜 비슷한 점포까지 끌어와 오차가 커져요. 상권 조건이 같아도 점포 운영 차이(주차, 신선 품질)는 반영 못 해요.</p>
+      </article>
+
+      <article class="ex-card">
+        <p class="ex-card__tag">방법 3 · 확인용 + 잠식 계산</p>
+        <h3>상권 흡인력 모델</h3>
+        <p class="ex-card__one">“손님은 <b>가까운</b> 가게, <b>큰</b> 가게에 더 간다”는 원리로, 동네마다 장보기 돈이 주변 가게들에 어떻게 나뉘는지 계산해요.</p>
+        <ol class="ex-step">
+          ${step(1, '가게마다 끌어당기는 힘을 매겨요', `끌림 = 면적<sup>${f1(al, 2)}</sup> ÷ 거리<sup>${f1(lam, 2)}</sup><br>거리가 2배 멀어지면 끌림은 <b>${f1(distX)}분의 1</b>, 면적이 2배 넓으면 끌림은 <b>${f1(areaX)}배</b>예요.`)}
+          ${step(2, '끌림 비율대로 돈을 나눠요', `예: 장보기 돈 1억원인 동네 옆에 X(1,000㎡, 1km)와 Y(2,000㎡, 2km)가 있으면 X가 <b>${f1(px * 100, 0)}%(${num(Math.round(px * 10000))}만원)</b>, Y가 <b>${f1(py * 100, 0)}%(${num(Math.round(py * 10000))}만원)</b>를 가져가요.`)}
+          ${step(3, '후보 점포를 넣고 다시 나눠요', '후보 점포가 가져오는 돈이 예상 매출이에요. 이때 자사점에서 빠져나가는 돈이 <b>자사점 잠식</b>, 예상 매출에서 잠식을 뺀 값이 <b>잠식 후 순증</b>이에요.')}
+        </ol>
+        <dl class="ex-num"><div><dt>거리 민감도</dt><dd>${f1(lam, 2)}</dd></div><div><dt>면적 민감도</dt><dd>${f1(al, 2)}</dd></div></dl>
+        <p class="ex-card__note">두 민감도는 경기도 행정동 ${num(m.huff.n_dongs)}곳의 실제 카드매출과 가장 잘 맞는 값으로 정했어요. 손님이 오는 최대 거리는 ${reach}로 잡았어요. 공공데이터에는 점포별 매출이 없어서, AI 모델이 배우는 점포 매출도 이 방법으로 동네 카드매출을 나눠 만들었어요.</p>
+        <p class="ex-card__warn">조심할 점: 도로·하천·주차 같은 실제 접근성은 모르고 직선거리만 봐요. 브랜드 선호도도 반영 못 해요.</p>
+      </article>
+    </div>
+
+    <h2 class="ex__h">데이터는 이렇게 흘러가요</h2>
+    <ol class="ex-flow">
+      <li><b>공공데이터</b><span>동네별 카드매출, 인구·세대, 아파트, 점포 위치</span></li>
+      <li><b>육각 격자로 쪼개기</b><span>동네 값을 약 0.1㎢ 칸으로 세대수 비례 배분</span></li>
+      <li><b>점포 매출 만들기</b><span>흡인력 모델로 동네 카드매출을 점포별로 나눔</span></li>
+      <li><b>AI 학습</b><span>${num(m.n_stores)}개 점포, 시군 단위로 나눠 시험</span></li>
+      <li><b>후보지 예측</b><span>AI 기준값 + 유사점·흡인력으로 확인</span></li>
+    </ol>
+  </section>`;
+}
 async function renderInfo() {
   const r = await api('/api/info'); const q = r.quality;
   const kv = (o) => `<dl class="kv">${Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v && typeof v === 'object' ? (Array.isArray(v) ? v.map(esc).join('<br>') : Object.entries(v).map(([a, b]) => `${esc(a)}: ${esc(b)}`).join('<br>')) : esc(v)}</dd>`).join('')}</dl>`;
-  $('#info').innerHTML = `<header class="page__head"><h1 class="page__title">데이터와 모델</h1><p class="muted">Phase 1 품질 리포트, 어댑터 구성, 학습 결과예요.</p></header>
+  $('#info').innerHTML = `<header class="page__head"><h1 class="page__title">데이터와 모델</h1><p class="muted">예상 매출을 어떻게 계산하는지, 어떤 데이터로 얼마나 맞는지 정리했어요. 데이터 기간 ${q.period_start} ~ ${q.period_end} · 학습 범위 ${esc(r.model.training_scope)}</p></header>
+    ${methodsExplainer(r.model)}
+    <details class="ex-more"><summary>자세한 데이터 품질과 검증 수치</summary>
     <div class="cards2"><div class="card-p"><h2>데이터 품질 </h2>${kv({ '지역': q.region, '데이터': q.data_mode, '기간': `${q.period_start} ~ ${q.period_end}`, '카드 소비 패턴 기간': q.s3_period.join(' ~ '), '시군': q.n_sigungu, '행정동': q.n_adm_dong, '육각 격자 칸 수': q.n_h3_cells, '월 수': q.n_months, '점포': q.n_stores, '이벤트': q.n_events, '셀 결측률': q.missing_rate_dim_h3, '매출 결측률': q.missing_rate_fact_dong_sales, '안분 합계 보존': q.dasymetric_sum_preserved })}
       <h2 style="margin-top:16px">어댑터 (config/sources.yaml)</h2>${kv({ '타깃': r.adapters.target, '피처': r.adapters.features, '참조': r.adapters.reference })}</div>
-      <div class="card-p md">${md(r.model_report)}</div></div>`;
+      <div class="card-p md">${md(r.model_report)}</div></div></details>`;
 }
 
 init().catch(err => { document.body.insertAdjacentHTML('beforeend', `<p class="callout" style="position:fixed;top:70px;left:20px">앱을 시작하지 못했어요: ${esc(err.message)}. 서버(uv run slp-api)가 켜져 있는지 확인하세요.</p>`); });

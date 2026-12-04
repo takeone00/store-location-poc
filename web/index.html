@@ -88,8 +88,15 @@
         <h2 class="rail__title">레이어</h2>
         <div class="checks" id="layers"></div>
         <div id="trend-ctl" hidden>
-          <label class="field"><span class="field__label">증감 지표</span><select id="in-tmetric"></select></label>
-          <div class="field"><label class="field__label" for="in-tmonth-txt">기준월</label><input id="in-tmonth-txt" type="month" required><input id="in-tmonth" type="range" min="0" step="1" aria-label="기준월 슬라이더"><output id="o-tmonth" hidden></output></div>
+          <label class="field"><span class="field__label">무엇과 비교할까요</span><select id="in-tmetric"></select></label>
+          <div class="range2">
+            <label class="field"><span class="field__label">시작월</span><input id="in-tstart" type="month" required></label>
+            <label class="field"><span class="field__label">종료월</span><input id="in-tend" type="month" required></label>
+          </div>
+          <div class="quick" role="group" aria-label="기간 빠른 선택">
+            <button type="button" class="chip" data-q="3">최근 3개월</button><button type="button" class="chip" data-q="6">최근 6개월</button><button type="button" class="chip" data-q="12">최근 1년</button><button type="button" class="chip" data-q="ytd">올해</button>
+          </div>
+          <p class="note" id="trend-base"></p>
         </div>
         <div class="legend" id="legend" hidden></div>
       </div>

@@ -22,6 +22,17 @@ def test_api_meta_predict_effect_sites():
     assert c.get("/api/layers/dongs", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding") == "gzip"
     assert r["meta"]["data_period"] and r["meta"]["training_scope"]   # 기간·학습 범위 항상 표시
 
+    ms = m["months"]
+    tr = c.get(f"/api/layers/trend_range?start={ms[-3]}&end={ms[-1]}&mode=yoy").json()
+    assert tr["base"] == [ms[-15], ms[-13]] and len(tr["v"]) > 100
+    rel = c.get(f"/api/layers/trend_range?start={ms[-3]}&end={ms[-1]}&mode=rel").json()
+    k = next(iter(tr["v"]))
+    assert abs(rel["v"][k] - (tr["v"][k] - tr["market"])) < 1e-9       # 상대성장 = 동네 증감률 − 경기도 증감률
+    assert c.get(f"/api/layers/trend_range?start={ms[0]}&end={ms[2]}&mode=yoy").status_code == 400  # 전년 데이터 없음
+    assert c.get(f"/api/layers/trend_range?start={ms[-1]}&end={ms[-3]}").status_code == 400          # 시작 > 종료
+    info = c.get("/api/info").json()["model"]
+    assert info["huff"]["lambda"] > 0 and info["n_features"] > 0
+
     poly = {**q, "polygon": [[37.26, 127.02], [37.26, 127.04], [37.28, 127.04], [37.28, 127.02]]}
     assert c.post("/api/predict", json=poly).status_code == 200
 
