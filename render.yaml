@@ -4,6 +4,7 @@ services:
     name: store-location-poc
     runtime: docker
     plan: free
+    autoDeployTrigger: commit   # main에 push하면 자동으로 다시 배포
     healthCheckPath: /api/meta
     envVars:
       - key: SLP_HOST
