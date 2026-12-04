@@ -16,6 +16,7 @@ import h3
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -35,6 +36,7 @@ from slp.pipeline.build import USER_TABLES_DDL
 WEB = ROOT / "web"
 FORMAT_AREA = {"대형마트": 10_000, "SSM": 1_200, "식자재마트": 900, "슈퍼": 250}
 app = FastAPI(title="출점·상권분석 POC API")
+app.add_middleware(GZipMiddleware, minimum_size=1000)   # 지도 레이어 GeoJSON이 커서 압축하면 5~10배 작아진다
 
 
 # ── 직렬화 ────────────────────────────────────────────────────────
@@ -65,6 +67,22 @@ def clean(o):
 
 def jresp(o) -> JSONResponse:
     return JSONResponse(clean(o))
+
+
+def _round_coords(c, nd: int = 5):
+    """좌표를 소수 5자리(약 1m)로 줄여 응답 크기를 줄인다."""
+    return round(c, nd) if isinstance(c, float) else [_round_coords(x, nd) for x in c]
+
+
+def _round_geom(g: dict) -> dict:
+    return {**g, "coordinates": _round_coords(list(g["coordinates"]) if isinstance(g["coordinates"], tuple) else g["coordinates"])}
+
+
+CACHE_HDR = {"Cache-Control": "public, max-age=3600"}
+
+
+def cached_json(b: bytes) -> Response:
+    return Response(b, media_type="application/json", headers=CACHE_HDR)
 
 
 # ── 엔진 (한 번만 로드) ──────────────────────────────────────────
@@ -119,36 +137,51 @@ def meta():
 def _dongs_geojson() -> dict:
     ctx, _ = engine()
     sales = ctx.dong_sales[ctx.dong_sales.columns[-12:]].mean(axis=1)
-    feats = [{"type": "Feature", "id": i, "geometry": mapping(wkt.loads(d["geometry"])),
+    feats = [{"type": "Feature", "id": i, "geometry": _round_geom(mapping(wkt.loads(d["geometry"]))),
               "properties": {"adm_cd": d["adm_cd"], "name": f"{d['sigungu_nm']} {d['adm_nm']}",
                              "sales": float(sales.get(d["adm_cd"], 0.0))}}
              for i, d in ctx.dongs.iterrows()]
     return {"type": "FeatureCollection", "features": feats}
 
 
+@lru_cache(maxsize=1)
+def _dongs_bytes() -> bytes:
+    return json.dumps(clean(_dongs_geojson()), ensure_ascii=False, separators=(",", ":")).encode()
+
+
 @app.get("/api/layers/dongs")
 def dongs():
-    return jresp(_dongs_geojson())
+    return cached_json(_dongs_bytes())
 
 
 @app.get("/api/layers/trend")
 def trend_layer(metric: str = "l3m_yoy", month: str | None = None):
     if metric not in {"mom", "mom2", "l3m_vs_p3m", "yoy", "l3m_yoy", "ytd_yoy", "rel_yoy"}:
         raise HTTPException(400, "unknown metric")
-    ctx, _ = engine()
+    return cached_json(_trend_bytes(metric, month or engine()[0].ref_month))
+
+
+@lru_cache(maxsize=256)
+def _trend_bytes(metric: str, month: str) -> bytes:
     df = db(f"SELECT unit_id, {metric} AS v FROM mart_trend WHERE unit_type='adm_dong' AND metric='sales' "
-            "AND yyyymm=?", [month or ctx.ref_month])
-    return jresp(dict(zip(df["unit_id"], df["v"])))
+            "AND yyyymm=?", [month])
+    return json.dumps(clean(dict(zip(df["unit_id"], df["v"]))), separators=(",", ":")).encode()
 
 
 @app.get("/api/layers/stores")
 def stores_layer():
+    return cached_json(_stores_bytes())
+
+
+@lru_cache(maxsize=1)
+def _stores_bytes() -> bytes:
     ctx, _ = engine()
     s = ctx.stores[ctx.active_mask() & ctx.stores["category"].isin(["대형마트", "SSM", "식자재마트"]).to_numpy()]
-    return jresp({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r.lon, r.lat]},
+    return json.dumps(clean({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(r.lon, 5), round(r.lat, 5)]},
          "properties": {"id": r.store_id, "name": r.name, "brand": r.brand, "category": r.category,
-                        "area": r.floor_area_m2}} for r in s.itertuples()]})
+                        "area": r.floor_area_m2}} for r in s.itertuples()]}), ensure_ascii=False,
+        separators=(",", ":")).encode()
 
 
 @lru_cache(maxsize=1)
@@ -158,14 +191,19 @@ def _h3_heat() -> dict:
     agg = ctx.cells.assign(p=par).groupby("p")["households"].sum()
     return {"type": "FeatureCollection", "max": float(agg.max()), "features": [
         {"type": "Feature", "properties": {"hh": float(v)},
-         "geometry": {"type": "Polygon", "coordinates": [[[lng, lat] for lat, lng in
+         "geometry": {"type": "Polygon", "coordinates": [[[round(lng, 5), round(lat, 5)] for lat, lng in
                                                           list(h3.cell_to_boundary(c)) + [h3.cell_to_boundary(c)[0]]]]}}
         for c, v in agg.items()]}
 
 
 @app.get("/api/layers/h3")
 def h3_layer():
-    return jresp(_h3_heat())
+    return cached_json(_h3_bytes())
+
+
+@lru_cache(maxsize=1)
+def _h3_bytes() -> bytes:
+    return json.dumps(clean(_h3_heat()), separators=(",", ":")).encode()
 
 
 # ── 예측 ──────────────────────────────────────────────────────────
@@ -211,7 +249,7 @@ def to_payload(r: dict, q: SiteReq) -> dict:
     return {
         "site": q.model_dump(), "address": summ["address"], "zoning": summ["zoning"],
         "badge": tr["badge"], "market_l3m_yoy": tr["market_l3m_yoy"], "competitors_12m": tr["competitors_12m"],
-        "sales_m": r["sales_m"], "sales_y": r["sales_y"], "txn_d": r["txn_d"], "txn_m": r["txn_m"],
+        "sales_m": r["sales_m"], "sales_y": r["sales_y"], "sales_d": r["sales_d"], "open_days": r["open_days"], "txn_d": r["txn_d"], "txn_m": r["txn_m"],
         "basket": r["basket"], "cannibal_m": r["cannibal_m"], "net_m": r["net_m"], "trend_1y_p50": r["trend_1y_p50"],
         "methods": {"ml": {k: r["ml"][k] for k in ("p10", "p50", "p90")},
                     "analog": {k: r["analog"][k] for k in ("p10", "p50", "p90")},
@@ -332,8 +370,26 @@ class EffectReq(BaseModel):
     post: int = 12
 
 
+EFFECT_CACHE = PROCESSED_DIR / "effect_cache.json"
+
+
+def _effect_key(q: EffectReq) -> str:
+    return json.dumps(q.model_dump(), sort_keys=True)
+
+
+@lru_cache(maxsize=1)
+def _effect_cache() -> dict:
+    """slp-precompute-effects가 만든 기본 설정 결과. 느린 서버(무료 호스팅)에서 바로 응답하려고 쓴다."""
+    return json.loads(EFFECT_CACHE.read_text(encoding="utf-8")) if EFFECT_CACHE.exists() else {}
+
+
 @app.post("/api/effect")
 def effect(q: EffectReq):
+    hit = _effect_cache().get(_effect_key(q))
+    return JSONResponse(hit) if hit is not None else jresp(compute_effect(q))
+
+
+def compute_effect(q: EffectReq) -> dict:
     ctx, _ = engine()
     ev = events()
     row = ev[ev["event_id"] == q.event_id]
@@ -348,7 +404,7 @@ def effect(q: EffectReq):
     es, att, sc = event_study(p["panel"]), did_att(p["panel"]), synth_control(p["panel"])
     names = ctx.dongs.set_index("adm_cd")
     w = sc["weights"].head(10)
-    return jresp({
+    return clean({
         "event": {"name": e["name"], "type": e["event_type"], "category": e["category"], "date": f"{e['event_dt']:%Y-%m-%d}",
                   "lat": e["lat"], "lon": e["lon"]},
         "did": att, "event_study": es["coefs"], "pretrend": es["pretrend"], "warning": es.get("warning"),
@@ -376,9 +432,31 @@ def index():
 app.mount("/", StaticFiles(directory=WEB), name="web")
 
 
+def precompute_effects() -> None:
+    """모든 이벤트 × (반경 내 전체, 점포 소재 동만)을 config 기본 설정으로 미리 계산해 캐시 파일로 저장."""
+    c = get_settings().section("causal")
+    out, ev = {}, events()
+    for eid in ev["event_id"]:
+        for host_only in (False, True):
+            q = EffectReq(event_id=eid, host_only=host_only, treat_radius=c["treat_radius_km"],
+                          control_buffer=c["control_buffer_km"], pre=c["pre_months"], post=c["post_months"])
+            try:
+                out[_effect_key(q)] = compute_effect(q)
+            except HTTPException:
+                continue
+    EFFECT_CACHE.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    print(f"effect cache: {len(out)} results -> {EFFECT_CACHE}")
+
+
+def warm() -> None:
+    """서버 시작 때 무거운 레이어를 미리 만들어 첫 요청을 빠르게."""
+    engine()
+    _dongs_bytes(), _stores_bytes(), _h3_bytes(), _effect_cache()
+
+
 def main() -> None:
     import uvicorn
-    engine()
+    warm()
     # 로컬 기본값은 127.0.0.1:8600, 컨테이너(HF Spaces 등)에서는 SLP_HOST=0.0.0.0, PORT=7860
     uvicorn.run(app, host=os.environ.get("SLP_HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8600")),
                 log_level="info")

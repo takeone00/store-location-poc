@@ -19,7 +19,7 @@ COPY --chown=user . .
 RUN uv sync --frozen --no-dev \
     && uv run --no-dev slp-generate \
     && uv run --no-dev slp-build \
-    && uv run --no-dev slp-train
+    && uv run --no-dev slp-train \n    && uv run --no-dev slp-precompute-effects
 
 EXPOSE 7860
 CMD ["uv", "run", "--no-dev", "--no-sync", "slp-api"]

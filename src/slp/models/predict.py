@@ -18,7 +18,7 @@ from slp.models.huff import DEFAULT_REACH_KM, HuffParams, cannibalization, dista
 ANALOG_FEATS = ["log_area", "hh_t1", "hh_t2", "hh_t3", "demand_t1", "demand_t2", "demand_t3", "price_t1",
                 "workers_t1", "comp_area_t1", "comp_area_t2", "comp_area_t3", "nearest_big_km"]
 INDUSTRY_OF = {"대형마트": "R01", "SSM": "R02", "식자재마트": "R02", "슈퍼": "R02"}
-DAYS_PER_MONTH = 30.4
+OPEN_DAYS_PER_MONTH = 28   # 한 달 30일 − 정기휴무 2일. 일매출·일객수는 영업일 기준
 
 
 def _wq(values, weights, q):
@@ -197,7 +197,8 @@ class Predictor:
             "features": f, "summary": summ, "ml": ml, "analog": an, "huff": hf, "basket": bp["basket"],
             "profile": {"hour": bp["hour"], "weekday": bp["weekday"], "period": bp["period"]},
             "sales_m": sales, "sales_y": {k: v * 12 for k, v in sales.items()},
-            "txn_m": txn, "txn_d": {k: v / DAYS_PER_MONTH for k, v in txn.items()},
+            "txn_m": txn, "txn_d": {k: v / OPEN_DAYS_PER_MONTH for k, v in txn.items()},
+            "sales_d": {k: v / OPEN_DAYS_PER_MONTH for k, v in sales.items()}, "open_days": OPEN_DAYS_PER_MONTH,
             "cannibal_m": cannibal_ml, "cannibal_huff_m": cannibal, "net_m": sales["p50"] - cannibal_ml,
             "trend": tr, "trend_1y_p50": sales["p50"] * (1 + l3m) if l3m is not None else None,
             "meta": {"label_period": self.meta["label_period"], "training_scope": self.meta["training_scope"],

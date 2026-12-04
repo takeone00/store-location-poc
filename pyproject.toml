@@ -40,6 +40,7 @@ slp-generate = "slp.ingest.synthetic_gyeonggi:main"
 slp-build = "slp.pipeline.build:main"
 slp-train = "slp.models.train:main"
 slp-api = "slp.api.server:main"
+slp-precompute-effects = "slp.api.server:precompute_effects"
 
 [build-system]
 requires = ["hatchling"]

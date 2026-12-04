@@ -89,7 +89,7 @@
         <div class="checks" id="layers"></div>
         <div id="trend-ctl" hidden>
           <label class="field"><span class="field__label">증감 지표</span><select id="in-tmetric"></select></label>
-          <label class="field field--range"><span class="field__label">기준월 <output id="o-tmonth"></output></span><input id="in-tmonth" type="range" min="0" step="1"></label>
+          <div class="field"><label class="field__label" for="in-tmonth-txt">기준월</label><input id="in-tmonth-txt" type="month" required><input id="in-tmonth" type="range" min="0" step="1" aria-label="기준월 슬라이더"><output id="o-tmonth" hidden></output></div>
         </div>
         <div class="legend" id="legend" hidden></div>
       </div>
@@ -103,7 +103,7 @@
         <button class="tool" data-tool="polygon" aria-pressed="false" title="다각형을 그려 상권 지정"><svg viewBox="0 0 24 24"><path d="M5 8l6-4 8 5-2 9-10 1z"/></svg><span>면적</span></button>
         <button class="tool" data-tool="measure" aria-pressed="false" title="거리 재기"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>거리</span></button>
         <span class="toolbar__sep" aria-hidden="true"></span>
-        <button class="tool" data-act="cadastral" aria-pressed="false" title="지적편집도 (VWorld 키 필요)"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M9 9v12M15 3v6M15 15h6"/></svg><span>지적도</span></button>
+        <button class="tool" data-act="cadastral" aria-pressed="false" title="지적편집도 (국토부 브이월드 키가 있어야 켜져요)"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M9 9v12M15 3v6M15 15h6"/></svg><span>지적도</span></button>
         <button class="tool" data-act="roadview" title="후보지 로드뷰 열기"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M8 21l2-8h4l2 8M9 13l-1-3h8l-1 3"/></svg><span>거리뷰</span></button>
         <span class="toolbar__sep" aria-hidden="true"></span>
         <button class="tool" data-act="save" title="후보지 저장"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg><span>저장</span></button>
@@ -141,18 +141,18 @@
   <!-- 효과 측정 -->
   <section id="view-ev" class="view view--page" role="tabpanel" aria-labelledby="tab-ev" hidden>
     <div class="page">
-      <header class="page__head"><h1 class="page__title">개점·폐점 효과 측정</h1><p class="muted">대형마트·SSM이 열리거나 닫힌 뒤 주변 행정동 마트·슈퍼 카드매출이 원래 추세보다 얼마나 달라졌는지 DiD와 합성통제로 봐요.</p></header>
+      <header class="page__head"><h1 class="page__title">개점·폐점 효과 측정</h1><p class="muted">대형마트·SSM이 열리거나 닫힌 뒤 주변 행정동 마트·슈퍼 카드매출이 원래 추세보다 얼마나 달라졌는지 이중차분(비슷한 동네와 전후 비교)과 합성통제(가상의 비교 동네 만들기)로 봐요.</p></header>
       <form class="evform" id="evform">
         <label class="field field--wide"><span class="field__label">이벤트</span><select id="ev-id"></select></label>
-        <div class="field"><span class="field__label">처치군</span>
-          <div class="seg" role="radiogroup" aria-label="처치군">
+        <div class="field"><span class="field__label">이벤트 동네 범위</span>
+          <div class="seg" role="radiogroup" aria-label="이벤트 동네 범위">
             <button type="button" class="seg__btn" role="radio" aria-checked="true" data-host="0">반경 내 전체</button>
             <button type="button" class="seg__btn" role="radio" aria-checked="false" data-host="1">점포 소재 동만</button>
           </div></div>
-        <label class="field"><span class="field__label">처치 반경 (km)</span><input id="ev-r" type="number" min="0.5" max="5" step="0.5" inputmode="decimal"></label>
-        <label class="field"><span class="field__label">대조군 제외 버퍼 (km)</span><input id="ev-b" type="number" min="2" max="15" step="1" inputmode="decimal"></label>
-        <label class="field"><span class="field__label">사전 개월</span><input id="ev-pre" type="number" min="6" max="24" inputmode="numeric"></label>
-        <label class="field"><span class="field__label">사후 개월</span><input id="ev-post" type="number" min="6" max="24" inputmode="numeric"></label>
+        <label class="field"><span class="field__label">이벤트 동네 반경 (km)</span><input id="ev-r" type="number" min="0.5" max="5" step="0.5" inputmode="decimal"></label>
+        <label class="field"><span class="field__label">비교 제외 거리 (km)</span><input id="ev-b" type="number" min="2" max="15" step="1" inputmode="decimal"></label>
+        <label class="field"><span class="field__label">이벤트 전 개월</span><input id="ev-pre" type="number" min="6" max="24" inputmode="numeric"></label>
+        <label class="field"><span class="field__label">이벤트 후 개월</span><input id="ev-post" type="number" min="6" max="24" inputmode="numeric"></label>
         <button class="btn btn--primary" type="submit">효과 측정하기</button>
       </form>
       <p class="form-status" id="ev-status" role="status"></p>

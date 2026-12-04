@@ -12,9 +12,9 @@ from slp.config import trend_rules
 
 METRICS = ["value", "mom", "mom2", "l3m_vs_p3m", "yoy", "l3m_yoy", "ytd_yoy", "ma3"]
 METRIC_LABELS = {
-    "mom": "MoM (전월비)", "mom2": "MoM-2 (전전월비)", "l3m_vs_p3m": "L3M vs P3M (3개월 모멘텀)",
-    "yoy": "YoY (전년 동월비)", "l3m_yoy": "L3M YoY (판단 메인)", "ytd_yoy": "YTD YoY (누계 전년비)",
-    "rel_yoy": "상대성장 (vs 경기도)", "ma3": "3MMA",
+    "mom": "전월 대비", "mom2": "2개월 전 대비", "l3m_vs_p3m": "최근 3개월 vs 직전 3개월",
+    "yoy": "전년 같은 달 대비", "l3m_yoy": "최근 3개월 전년 대비 (판단 기준)", "ytd_yoy": "올해 누계 전년 대비",
+    "rel_yoy": "경기도 평균보다 더 성장한 정도", "ma3": "3개월 이동평균",
 }
 
 

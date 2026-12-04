@@ -65,12 +65,14 @@ def summary_display(summary: pd.DataFrame) -> pd.DataFrame:
 
 def key_metrics(r: dict) -> list[tuple[str, str]]:
     s, t, b = r["sales_m"], r["txn_d"], r["basket"]
+    d = r.get("sales_d") or {k: v / 28 for k, v in s.items()}
     rows = [
-        ("예상 매출(월) P50", f"{eok(s['p50'])}  [P10 {eok(s['p10'])} ~ P90 {eok(s['p90'])}]"),
-        ("예상 매출(연) P50", f"{eok(r['sales_y']['p50'])}"),
+        ("예상 매출(월, 중간값)", f"{eok(s['p50'])}  [보수적 {eok(s['p10'])} ~ 낙관적 {eok(s['p90'])}]"),
+        ("예상 일매출 (영업일 28일)", f"{fmt_num(d['p50'] / 1e4)}만원  [{fmt_num(d['p10'] / 1e4)} ~ {fmt_num(d['p90'] / 1e4)}만원]"),
+        ("예상 매출(연)", f"{eok(r['sales_y']['p50'])}"),
         ("예상 객수(일)", f"{fmt_num(t['p50'])}명  [{fmt_num(t['p10'])} ~ {fmt_num(t['p90'])}]"),
         ("객단가", f"{fmt_num(b['p50'])}원  [{fmt_num(b['p10'])} ~ {fmt_num(b['p90'])}]"),
-        ("유사점포법 / Huff", f"{eok(r['analog']['p50'])} / {eok(r['huff']['new_sales'])}"),
+        ("유사 점포 비교 / 거리·면적 흡인력 모델", f"{eok(r['analog']['p50'])} / {eok(r['huff']['new_sales'])}"),
         ("추세", f"{r['trend']['badge']['badge']} {' · '.join(r['trend']['badge'].get('flags', []))}"),
     ]
     if r.get("cannibal_m"):

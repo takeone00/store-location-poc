@@ -18,6 +18,8 @@ def test_api_meta_predict_effect_sites():
     s = r["sales_m"]
     assert s["p10"] <= s["p50"] <= s["p90"]
     assert r["summary"]["cols"] == ["1차", "2차", "3차"]
+    assert r["open_days"] == 28 and abs(r["sales_d"]["p50"] * 28 - s["p50"]) < 1     # 일매출 = 월매출 ÷ 영업일 28일
+    assert c.get("/api/layers/dongs", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding") == "gzip"
     assert r["meta"]["data_period"] and r["meta"]["training_scope"]   # 기간·학습 범위 항상 표시
 
     poly = {**q, "polygon": [[37.26, 127.02], [37.26, 127.04], [37.28, 127.04], [37.28, 127.02]]}
