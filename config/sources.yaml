@@ -1,0 +1,73 @@
+# 어댑터·지역 선택 (PRD F6)
+# 코어 모듈(geo, features, models, causal, app)은 이 파일과 어댑터만 거쳐서 데이터에 접근한다.
+# 소스를 바꾸려면 adapter 이름만 바꾼다. 코어 코드는 수정하지 않는다.
+
+region: gyeonggi            # gyeonggi | seoul | nationwide
+
+regions:
+  gyeonggi:
+    name: 경기도
+    center: [37.40, 127.10]
+    zoom: 9
+  seoul:
+    name: 서울특별시
+    center: [37.5665, 126.9780]
+    zoom: 11
+  nationwide:
+    name: 전국
+    center: [36.35, 127.80]
+    zoom: 7
+
+# 데이터 모드: synthetic = 합성 데이터(data/raw/synthetic), public = 실데이터(Phase 0 이후 구현)
+data_mode: synthetic
+
+h3_resolution: 9
+
+adapters:
+  target:
+    demand: GyeonggiDongSalesAdapter        # S2 행정동 × 월 카드매출 (실전: StoreSalesAdapter)
+    small_format: GyeonggiTradeAreaAdapter  # S1 상권 × 분기 추정매출 (소형 포맷 보조)
+  features:
+    - SgisPopulationAdapter                 # G4 집계구 인구·가구 → H3
+    - AptPriceAdapter                       # G5 실거래가 → H3
+    - SgisBusinessAdapter                   # 사업체·종사자 → H3
+  reference:
+    boundary: AdminDongBoundaryAdapter      # G2 행정동 경계
+    stores: StoreMasterAdapter              # G3 상가정보 + G6 인허가 (경쟁점·자사점·개폐점)
+    apt_complex: AptComplexAdapter          # G8 공동주택 단지
+    dong_pop: DongPopulationAdapter         # G10 행정동 월별 인구·세대
+    card_pattern: GyeonggiCardPatternAdapter  # S3 시간대·요일·객단가
+    zoning: ZoningAdapter                   # G7 용도지역 (실데이터: VWorld WFS)
+
+# 실전 전환 시 예시 (Phase 4.5에서 mock으로 검증)
+# adapters:
+#   target:
+#     demand: StoreSalesAdapter
+#   features:
+#     - CardVendorAdapter
+#     - TelcoFootfallAdapter
+#   trade_area: MembershipTradeAreaAdapter
+
+# 업종 코드 매핑. 합성 데이터 기준 코드이며, Phase 0에서 실데이터 코드로 교체한다.
+industry:
+  grocery_codes: [R01, R02]     # 마트·슈퍼 매출이 들어가는 코드 (PRD Phase 0 ③)
+  codes:
+    R01: 대형마트
+    R02: 슈퍼마켓(SSM 포함)
+    R03: 편의점
+    F01: 음식료품
+
+trade_area:
+  default_radii_km: [1.0, 2.0, 3.0]   # 1차 / 2차 / 3차
+  max_radius_km: 5.0
+
+huff:
+  search_radius_km: 8.0
+  init_lambda: 1.5
+  init_alpha: 1.0
+
+causal:
+  treat_radius_km: 2.0
+  control_buffer_km: 5.0
+  pre_months: 12
+  post_months: 12

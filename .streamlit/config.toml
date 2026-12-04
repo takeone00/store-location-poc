@@ -1,0 +1,19 @@
+# 디자인 토큰: design-taste-frontend 딜 결과 (palette rose-grey-green, type geist, radius sharp)
+[theme]
+base = "light"
+primaryColor = "#0f7d45"
+backgroundColor = "#ebe5e3"
+secondaryBackgroundColor = "#e1dad7"
+textColor = "#2b2622"
+linkColor = "#0f7d45"
+borderColor = "#d6cecb"
+font = "Geist, 'Pretendard Variable', Pretendard, system-ui, sans-serif"
+codeFont = "'Geist Mono', ui-monospace, monospace"
+baseRadius = "4px"
+showWidgetBorder = true
+
+[theme.sidebar]
+backgroundColor = "#e1dad7"
+
+[browser]
+gatherUsageStats = false

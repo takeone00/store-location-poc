@@ -1,0 +1,174 @@
+<!doctype html>
+<!-- design-taste-frontend deal: kind software (분석 도구) · palette rose-grey-green (따뜻한 스톤 바탕 + 초록 액센트:
+     식료품 리테일의 신선 코너 색, 지도 위 데이터 색(빨강·파랑 증감)과 겹치지 않음) · type geist + Pretendard(한글) ·
+     radius sharp · buttons solid. 랜딩 페이지 규칙(히어로, 화면당 한 섹션)은 도구 화면이라 적용하지 않음. -->
+<html lang="ko" data-type="software" data-radius="sharp" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<title>출점·상권분석 POC</title>
+<meta name="description" content="지도에서 후보지를 찍으면 예상 매출, 상권, 경쟁점, 잠식, 추세가 나오는 출점 분석 도구 (합성 데이터 프로토타입)">
+<meta name="theme-color" content="#ebe5e3">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232b2622'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ebe5e3' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%230f7d45'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<style>
+:root {
+  --p-bg: #ebe5e3; --p-surface: #e1dad7; --p-ink: #2b2622; --p-muted: #655c58;
+  --p-accent: #0f7d45; --p-accent-ink: #ffffff; --p-action: #0f7d45; --p-action-ink: #ffffff;
+  --p-inv-bg: #2b2622; --p-inv-surface: #36312d; --p-inv-ink: #ebe5e3; --p-inv-muted: #a29c99;
+  --p-inv-accent: #ebe5e3; --p-inv-accent-ink: #2b2622; --p-inv-action: #ebe5e3; --p-inv-action-ink: #2b2622;
+  --font-display: "Geist", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-text: "Geist", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">본문으로 건너뛰기</a>
+<header class="bar">
+  <a class="brand" href="./" aria-label="출점·상권분석 처음 화면">
+    <span class="brand__mark" aria-hidden="true"></span><span>출점·상권분석</span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="화면">
+    <button role="tab" class="tab" aria-selected="true" aria-controls="view-map" id="tab-map" data-view="map">출점 분석</button>
+    <button role="tab" class="tab" aria-selected="false" aria-controls="view-cmp" id="tab-cmp" data-view="cmp" tabindex="-1">후보지 비교</button>
+    <button role="tab" class="tab" aria-selected="false" aria-controls="view-ev" id="tab-ev" data-view="ev" tabindex="-1">효과 측정</button>
+    <button role="tab" class="tab" aria-selected="false" aria-controls="view-info" id="tab-info" data-view="info" tabindex="-1">데이터·모델</button>
+  </nav>
+  <p class="bar__meta"><span class="pill pill--warn" id="data-mode">합성 데이터</span><span id="data-period" class="muted"></span></p>
+</header>
+
+<main id="main">
+  <!-- 출점 분석 -->
+  <section id="view-map" class="view view--map" role="tabpanel" aria-labelledby="tab-map">
+    <aside class="rail" aria-label="분석 설정">
+      <div class="rail__group">
+        <h2 class="rail__title">후보 점포</h2>
+        <label class="field"><span class="field__label">포맷</span><select id="in-cat"></select></label>
+        <label class="field"><span class="field__label">매장면적 (㎡)</span><input id="in-area" type="number" inputmode="numeric" min="50" max="30000" step="50"></label>
+        <label class="field"><span class="field__label">자사 브랜드 (잠식 분석)</span><select id="in-brand"><option value="">없음</option></select></label>
+      </div>
+      <div class="rail__group">
+        <h2 class="rail__title">상권</h2>
+        <div class="seg" role="radiogroup" aria-label="상권 방식">
+          <button class="seg__btn" role="radio" aria-checked="true" data-mode="radius">반경</button>
+          <button class="seg__btn" role="radio" aria-checked="false" data-mode="polygon">다각형</button>
+          <button class="seg__btn" role="radio" aria-checked="false" data-mode="iso">도달권</button>
+        </div>
+        <div id="radius-ctl">
+          <label class="field field--range" for="in-r1"><span class="field__label">1차 반경 <output id="o-r1" for="in-r1"></output></span><input id="in-r1" type="range" min="0.3" max="3" step="0.1"></label>
+          <label class="field field--range" for="in-r2"><span class="field__label">2차 반경 <output id="o-r2" for="in-r2"></output></span><input id="in-r2" type="range" min="0.4" max="4" step="0.1"></label>
+          <label class="field field--range" for="in-r3"><span class="field__label">3차 반경 <output id="o-r3" for="in-r3"></output></span><input id="in-r3" type="range" min="0.5" max="5" step="0.1"></label>
+        </div>
+        <div id="iso-ctl" hidden>
+          <div class="seg" role="radiogroup" aria-label="이동수단">
+            <button class="seg__btn" role="radio" aria-checked="true" data-iso="car">차량 10분</button>
+            <button class="seg__btn" role="radio" aria-checked="false" data-iso="walk">도보 10분</button>
+          </div>
+          <p class="note">도로망 계산 대신 평균 속도 반경으로 근사해요. 차량 10분은 3km, 도보 10분은 0.7km예요.</p>
+        </div>
+        <div id="poly-ctl" hidden>
+          <p class="note" id="poly-note">지도 툴바의 면적 도구로 상권을 그리세요. 점을 찍고 첫 점을 다시 누르거나 두 번 누르면 닫혀요.</p>
+          <button class="btn btn--secondary btn--sm" id="poly-clear" hidden>다각형 지우기</button>
+        </div>
+      </div>
+      <div class="rail__group">
+        <h2 class="rail__title">레이어</h2>
+        <div class="checks" id="layers"></div>
+        <div id="trend-ctl" hidden>
+          <label class="field"><span class="field__label">증감 지표</span><select id="in-tmetric"></select></label>
+          <label class="field field--range"><span class="field__label">기준월 <output id="o-tmonth"></output></span><input id="in-tmonth" type="range" min="0" step="1"></label>
+        </div>
+        <div class="legend" id="legend" hidden></div>
+      </div>
+    </aside>
+
+    <div class="mapwrap">
+      <div id="map" class="map" role="application" aria-label="지도. 클릭하면 그 위치를 후보지로 분석해요."></div>
+      <div class="toolbar" role="toolbar" aria-label="지도 도구" aria-orientation="vertical">
+        <button class="tool" data-tool="pick" aria-pressed="true" title="후보지 찍기"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>찍기</span></button>
+        <button class="tool" data-tool="radius" aria-pressed="false" title="원을 그려 반경 지정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12h8"/><circle cx="12" cy="12" r="1.2"/></svg><span>반경</span></button>
+        <button class="tool" data-tool="polygon" aria-pressed="false" title="다각형을 그려 상권 지정"><svg viewBox="0 0 24 24"><path d="M5 8l6-4 8 5-2 9-10 1z"/></svg><span>면적</span></button>
+        <button class="tool" data-tool="measure" aria-pressed="false" title="거리 재기"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>거리</span></button>
+        <span class="toolbar__sep" aria-hidden="true"></span>
+        <button class="tool" data-act="cadastral" aria-pressed="false" title="지적편집도 (VWorld 키 필요)"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M9 9v12M15 3v6M15 15h6"/></svg><span>지적도</span></button>
+        <button class="tool" data-act="roadview" title="후보지 로드뷰 열기"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M8 21l2-8h4l2 8M9 13l-1-3h8l-1 3"/></svg><span>거리뷰</span></button>
+        <span class="toolbar__sep" aria-hidden="true"></span>
+        <button class="tool" data-act="save" title="후보지 저장"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg><span>저장</span></button>
+        <button class="tool" data-act="download" title="PDF·Excel·CSV 받기"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span>받기</span></button>
+        <button class="tool" data-act="print" title="인쇄"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H4v-8h16v8h-2M7 14h10v7H7z"/></svg><span>인쇄</span></button>
+        <button class="tool" data-act="share" title="공유 링크 복사"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span>공유</span></button>
+      </div>
+      <div class="maphint" id="maphint" role="status"></div>
+      <div class="sheet" id="sheet" hidden></div>
+    </div>
+
+    <section class="panel" id="panel" aria-label="분석 결과" aria-live="polite">
+      <div class="empty" id="empty">
+        <h1 class="empty__title">지도에서 후보지를 누르세요</h1>
+        <p>그 자리에 점포를 냈을 때 예상 매출·객수·객단가와 1·2·3차 상권, 경쟁점, 자사점 잠식, 상권 추세가 나와요.</p>
+        <ol class="steps">
+          <li>왼쪽에서 포맷·면적·자사 브랜드를 고르세요.</li>
+          <li>지도를 누르면 반경 1·2·3km 상권으로 계산해요.</li>
+          <li>면적 도구로 직접 그린 다각형도 상권으로 쓸 수 있어요.</li>
+          <li>저장한 후보지는 후보지 비교에서 나란히 봐요.</li>
+        </ol>
+      </div>
+      <div id="result" hidden></div>
+    </section>
+  </section>
+
+  <!-- 후보지 비교 -->
+  <section id="view-cmp" class="view view--page" role="tabpanel" aria-labelledby="tab-cmp" hidden>
+    <div class="page">
+      <header class="page__head"><h1 class="page__title">후보지 비교</h1><p class="muted">저장한 후보지를 예상 매출, 순증, 상권, 경쟁 기준으로 나란히 봐요.</p></header>
+      <div id="cmp"></div>
+    </div>
+  </section>
+
+  <!-- 효과 측정 -->
+  <section id="view-ev" class="view view--page" role="tabpanel" aria-labelledby="tab-ev" hidden>
+    <div class="page">
+      <header class="page__head"><h1 class="page__title">개점·폐점 효과 측정</h1><p class="muted">대형마트·SSM이 열리거나 닫힌 뒤 주변 행정동 마트·슈퍼 카드매출이 원래 추세보다 얼마나 달라졌는지 DiD와 합성통제로 봐요.</p></header>
+      <form class="evform" id="evform">
+        <label class="field field--wide"><span class="field__label">이벤트</span><select id="ev-id"></select></label>
+        <div class="field"><span class="field__label">처치군</span>
+          <div class="seg" role="radiogroup" aria-label="처치군">
+            <button type="button" class="seg__btn" role="radio" aria-checked="true" data-host="0">반경 내 전체</button>
+            <button type="button" class="seg__btn" role="radio" aria-checked="false" data-host="1">점포 소재 동만</button>
+          </div></div>
+        <label class="field"><span class="field__label">처치 반경 (km)</span><input id="ev-r" type="number" min="0.5" max="5" step="0.5" inputmode="decimal"></label>
+        <label class="field"><span class="field__label">대조군 제외 버퍼 (km)</span><input id="ev-b" type="number" min="2" max="15" step="1" inputmode="decimal"></label>
+        <label class="field"><span class="field__label">사전 개월</span><input id="ev-pre" type="number" min="6" max="24" inputmode="numeric"></label>
+        <label class="field"><span class="field__label">사후 개월</span><input id="ev-post" type="number" min="6" max="24" inputmode="numeric"></label>
+        <button class="btn btn--primary" type="submit">효과 측정하기</button>
+      </form>
+      <p class="form-status" id="ev-status" role="status"></p>
+      <div id="ev-out"></div>
+    </div>
+  </section>
+
+  <!-- 데이터·모델 -->
+  <section id="view-info" class="view view--page" role="tabpanel" aria-labelledby="tab-info" hidden>
+    <div class="page"><div id="info"></div></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# 상권 추세 판정 룰 (PRD F7). 임계값은 여기서 조정한다.
+growth:
+  l3m_yoy_min: 0.0          # L3M YoY > 이 값
+  rel_yoy_min: 0.0          # 상대성장 > 이 값
+  positive_yoy_months: 4    # 최근 6개월 중 YoY 플러스 개월 수 ≥ 이 값
+  lookback_months: 6
+decline:
+  l3m_yoy_max: 0.0          # L3M YoY < 이 값
+  rel_yoy_max: 0.0          # 상대성장 < 이 값
+flags:
+  competition:              # 매출 성장 + 최근 12개월 경쟁점 순증 > 이 값
+    net_new_competitors_min: 0
+  leakage:                  # 세대수 성장 + 매출 정체 → 소비 유출 의심
+    households_yoy_min: 0.01
+min_months_for_yoy: 13
